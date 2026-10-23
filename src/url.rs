@@ -23,6 +23,11 @@ pub fn normalize_url(input: &str) -> String {
 
     // Single token check: if it contains no spaces and has a dot with a valid TLD/host structure
     if !trimmed.contains(char::is_whitespace) {
+        // Other explicit schemes (mailto:, tel:, zoommtg://, ...) are kept as-is
+        if has_explicit_scheme(trimmed) {
+            return trimmed.to_string();
+        }
+
         let first_slash = trimmed.find('/').unwrap_or(trimmed.len());
         let host_candidate = &trimmed[..first_slash];
 
@@ -43,6 +48,35 @@ pub fn normalize_url(input: &str) -> String {
     // Fallback: search query on DuckDuckGo
     let encoded_query = form_urlencoded::byte_serialize(trimmed.as_bytes()).collect::<String>();
     format!("https://duckduckgo.com/?q={encoded_query}")
+}
+
+/// `scheme:rest` (RFC 3986 scheme chars), but not `host:port` like `myhost:8080`.
+/// Dots are excluded from the scheme so `github.com:443` stays a domain.
+fn has_explicit_scheme(input: &str) -> bool {
+    let Some((scheme, rest)) = input.split_once(':') else {
+        return false;
+    };
+    let mut chars = scheme.chars();
+    let port = rest.split('/').next().unwrap_or("");
+    chars.next().is_some_and(|c| c.is_ascii_alphabetic())
+        && chars.all(|c| c.is_ascii_alphanumeric() || c == '+' || c == '-')
+        && !rest.is_empty()
+        && (port.is_empty() || !port.chars().all(|c| c.is_ascii_digit()))
+}
+
+/// Schemes the webview loads itself: web, the app's `focus:` start page,
+/// and WebKit internals (`resource:`, `webkit-pdfjs-viewer:`, ...).
+const WEBVIEW_SCHEMES: &[&str] = &[
+    "http", "https", "file", "data", "about", "blob", "javascript", "resource", "focus",
+];
+
+/// True for absolute URLs the webview can't load (mailto:, tel:, magnet:, app links),
+/// which should go to the OS default handler instead.
+pub fn is_external(url: &str) -> bool {
+    url::Url::parse(url).is_ok_and(|u| {
+        let scheme = u.scheme();
+        !WEBVIEW_SCHEMES.contains(&scheme) && !scheme.starts_with("webkit-")
+    })
 }
 
 /// Domains from `$XDG_CONFIG_HOME/rbrowser/blocklist.txt` (or `~/.config/...`),
@@ -129,6 +163,45 @@ mod tests {
             normalize_url("en.wikipedia.org"),
             "https://en.wikipedia.org"
         );
+    }
+
+    #[test]
+    fn test_external_schemes_kept() {
+        assert_eq!(normalize_url("mailto:a@b.com"), "mailto:a@b.com");
+        assert_eq!(normalize_url("tel:+6281234"), "tel:+6281234");
+        assert_eq!(
+            normalize_url("zoommtg://zoom.us/join?confno=1"),
+            "zoommtg://zoom.us/join?confno=1"
+        );
+        assert_eq!(
+            normalize_url("magnet:?xt=urn:btih:abc"),
+            "magnet:?xt=urn:btih:abc"
+        );
+        // host:port is not a scheme
+        assert_eq!(normalize_url("github.com:443"), "https://github.com:443");
+        assert_eq!(
+            normalize_url("myhost:8080"),
+            "https://duckduckgo.com/?q=myhost%3A8080"
+        );
+    }
+
+    #[test]
+    fn test_is_external() {
+        assert!(is_external("mailto:a@b.com"));
+        assert!(is_external("tel:+6281234"));
+        assert!(is_external("zoommtg://zoom.us/join?confno=1"));
+        assert!(is_external("magnet:?xt=urn:btih:abc"));
+        assert!(!is_external("https://example.com"));
+        assert!(!is_external("http://localhost:3000"));
+        assert!(!is_external("about:blank"));
+        assert!(!is_external("file:///tmp/a.html"));
+        assert!(!is_external("data:text/html,hi"));
+        assert!(!is_external("blob:https://example.com/1234"));
+        assert!(!is_external("javascript:void(0)"));
+        assert!(!is_external("focus://localhost/index.html"));
+        assert!(!is_external("webkit-pdfjs-viewer://pdfjs/web/viewer.html"));
+        assert!(!is_external("resource:///org/webkit/x"));
+        assert!(!is_external("not a url"));
     }
 
     #[test]

@@ -27,6 +27,13 @@ pub enum UserEvent {
     Close,
 }
 
+/// Opens a URL the webview can't load with the OS default handler (xdg-open on Linux).
+fn open_external(url: &str) {
+    if let Err(e) = open::that_detached(url) {
+        eprintln!("Failed to open {} externally: {:?}", url, e);
+    }
+}
+
 fn main() -> Result<(), Box<dyn Error>> {
     // WebKitGTK's DMABUF renderer crashes with Wayland "Error 71" (notably on NVIDIA).
     #[cfg(target_os = "linux")]
@@ -67,8 +74,15 @@ fn main() -> Result<(), Box<dyn Error>> {
         .with_initialization_script(ui::INIT_SCRIPT)
         .with_focused(true)
         .with_devtools(true)
-        // Silently drops links, redirects and iframes to blocked sites.
-        .with_navigation_handler(move |uri| !url::is_blocked(&uri, &nav_blocklist))
+        // Hands mailto:, tel:, app links etc. to the OS; silently drops links,
+        // redirects and iframes to blocked sites.
+        .with_navigation_handler(move |uri| {
+            if url::is_external(&uri) {
+                open_external(&uri);
+                return false;
+            }
+            !url::is_blocked(&uri, &nav_blocklist)
+        })
         // ponytail: target=_blank and window.open load in the same view; popup flows
         // relying on window.opener (some OAuth logins) break. Add a real popup window if needed.
         .with_new_window_req_handler(move |uri, _features| {
@@ -113,7 +127,10 @@ fn main() -> Result<(), Box<dyn Error>> {
             Event::UserEvent(user_event) => match user_event {
                 UserEvent::Navigate(raw_url) => {
                     let formatted_url = url::normalize_url(&raw_url);
-                    let result = if url::is_blocked(&formatted_url, &blocklist) {
+                    let result = if url::is_external(&formatted_url) {
+                        open_external(&formatted_url);
+                        Ok(())
+                    } else if url::is_blocked(&formatted_url, &blocklist) {
                         webview.load_html(&ui::blocked_page_html(&formatted_url))
                     } else {
                         webview.load_url(&formatted_url)
