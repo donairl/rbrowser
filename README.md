@@ -28,14 +28,14 @@ A minimal, fullscreen, distraction-free web browser written in Rust. It has no t
 
 ## Build and run
 
-You need Rust 1.85 or later. On Linux, you also need the GTK 3 and WebKitGTK 4.1 development packages:
+You need Rust 1.85 or later. On Linux, you also need the GTK 3 and WebKitGTK 4.1 development packages, plus GStreamer plugins for video and audio:
 
 ```sh
 # Arch / CachyOS
-sudo pacman -S --needed base-devel gtk3 webkit2gtk-4.1
+sudo pacman -S --needed base-devel gtk3 webkit2gtk-4.1 gst-plugins-good gst-libav
 
 # Debian / Ubuntu
-sudo apt install build-essential pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev
+sudo apt install build-essential pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev gstreamer1.0-plugins-good gstreamer1.0-libav
 ```
 
 ```sh
@@ -73,4 +73,5 @@ Restart the browser to apply changes.
 ## Known limitations
 
 - Login flows that depend on a popup window (`window.opener`), including some OAuth logins, do not work because new windows open in the same view.
-- On Linux, WebKitGTK's DMABUF renderer is disabled by default to avoid Wayland crashes, notably on NVIDIA. Set `WEBKIT_DISABLE_DMABUF_RENDERER` yourself to override this.
+- On Linux, video and audio need the GStreamer "good" plugins. If they are missing, media is turned off at startup and a message is printed to the terminal.
+- On Linux, NVIDIA explicit sync is disabled by default to avoid Wayland "Error 71" crashes. Set `__NV_DISABLE_EXPLICIT_SYNC=0` to override this. Avoid `WEBKIT_DISABLE_DMABUF_RENDERER=1`: it makes YouTube crash with WebKitGTK 2.54.

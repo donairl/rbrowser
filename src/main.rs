@@ -50,11 +50,13 @@ fn has_autoaudiosink() -> bool {
 }
 
 fn main() -> Result<(), Box<dyn Error>> {
-    // WebKitGTK's DMABUF renderer crashes with Wayland "Error 71" (notably on NVIDIA).
+    // NVIDIA's explicit sync can kill WebKitGTK windows with Wayland "Error 71".
+    // Don't use WEBKIT_DISABLE_DMABUF_RENDERER=1 for this: with it, WebKitGTK 2.54
+    // aborts the web process on YouTube video pages. Other drivers ignore this variable.
     #[cfg(target_os = "linux")]
-    if std::env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER").is_none() {
+    if std::env::var_os("__NV_DISABLE_EXPLICIT_SYNC").is_none() {
         // SAFETY: single-threaded at this point, before GTK/WebKit init.
-        unsafe { std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1") };
+        unsafe { std::env::set_var("__NV_DISABLE_EXPLICIT_SYNC", "1") };
     }
 
     let event_loop = EventLoopBuilder::<UserEvent>::with_user_event().build();
