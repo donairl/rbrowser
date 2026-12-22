@@ -1622,6 +1622,7 @@ dependencies = [
  "open",
  "tao",
  "url",
+ "webkit2gtk",
  "wry",
 ]
 
