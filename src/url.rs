@@ -79,13 +79,19 @@ pub fn is_external(url: &str) -> bool {
     })
 }
 
-/// Domains from `$XDG_CONFIG_HOME/rbrowser/blocklist.txt` (or `~/.config/...`),
-/// one per line, `#` for comments. Missing file means nothing is blocked.
-pub fn load_blocklist() -> Vec<String> {
+pub fn is_local_file(url: &str) -> bool {
+    url::Url::parse(url).is_ok_and(|u| u.scheme() == "file")
+}
+
+/// Domains from `$XDG_CONFIG_HOME/rbrowser/<file>` (or `~/.config/...`,
+/// or `%APPDATA%\rbrowser\<file>` on Windows),
+/// one per line, `#` for comments. A missing file means no domains.
+pub fn load_domains(file: &str) -> Vec<String> {
     let dir = std::env::var_os("XDG_CONFIG_HOME")
+        .or_else(|| std::env::var_os("APPDATA").filter(|_| cfg!(windows)))
         .map(std::path::PathBuf::from)
         .or_else(|| std::env::var_os("HOME").map(|h| std::path::Path::new(&h).join(".config")));
-    let Some(path) = dir.map(|d| d.join("rbrowser/blocklist.txt")) else {
+    let Some(path) = dir.map(|d| d.join("rbrowser").join(file)) else {
         return Vec::new();
     };
     std::fs::read_to_string(path)

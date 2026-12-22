@@ -291,7 +291,9 @@ pub const INIT_SCRIPT: &str = r#"
       if (backdrop) backdrop.classList.add('visible');
       if (input) {
         const href = window.location ? window.location.href : '';
-        if (href && !href.startsWith('about:') && !href.startsWith('focus:')) {
+        // http://focus.localhost is the start page on Windows.
+        if (href && !href.startsWith('about:') && !href.startsWith('focus:')
+            && !href.startsWith('http://focus.localhost/')) {
           input.value = href;
         } else {
           input.value = '';
@@ -353,7 +355,7 @@ pub const INIT_SCRIPT: &str = r#"
     } else if (e.key === 'F5' || ((e.ctrlKey || e.metaKey) && (e.code === 'KeyR'))) {
       e.preventDefault();
       e.stopPropagation();
-      location.reload();
+      postIpc('reload');
     } else if ((e.ctrlKey || e.metaKey) && e.code === 'KeyQ') {
       e.preventDefault();
       e.stopPropagation();
@@ -383,6 +385,21 @@ pub fn blocked_page_html(url: &str) -> String {
     START_PAGE_HTML
         .replace(r#"<div class="clock" id="clock">00:00</div>"#, r#"<div class="clock">Blocked</div>"#)
         .replace("Press <kbd>Ctrl</kbd> + <kbd>G</kbd> to go to URL", &safe)
+}
+
+/// Shown when the page process dies. Reuses the start page styling.
+#[cfg(target_os = "linux")]
+pub fn crashed_page_html() -> String {
+    START_PAGE_HTML
+        .replace(r#"<div class="clock" id="clock">00:00</div>"#, r#"<div class="clock">Page crashed</div>"#)
+        .replace(
+            r#"onclick="window.__focusBrowserToggle && window.__focusBrowserToggle()""#,
+            r#"onclick="window.ipc.postMessage('reload')""#,
+        )
+        .replace(
+            "Press <kbd>Ctrl</kbd> + <kbd>G</kbd> to go to URL",
+            "Press <kbd>Ctrl</kbd> + <kbd>R</kbd> to reload",
+        )
 }
 
 pub fn get_start_page_html() -> String {
